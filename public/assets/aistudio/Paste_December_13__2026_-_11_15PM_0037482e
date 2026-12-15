@@ -1,0 +1,746 @@
+<!DOCTYPE html>
+<html lang="sw"><head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>sisita akitombana — VideoCode Store</title>
+<style>
+:root{--red:#ff0000;--bg:#f9f9f9;--text:#0f0f0f;--muted:#606060;--green:#27aa4c;--radius:8px}
+*{box-sizing:border-box;margin:0;padding:0}body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--text);padding-bottom:70px}
+.yt-header{position:fixed;top:0;left:0;right:0;height:56px;background:#fff;border-bottom:1px solid #e5e5e5;display:flex;align-items:center;justify-content:space-between;padding:0 16px;z-index:100}
+.header-logo{display:flex;align-items:center;gap:8px;font-weight:700;text-decoration:none;color:inherit}
+.header-logo .yt-ico{color:var(--red);font-size:1.35rem;line-height:1}
+.yt-wrap{max-width:1100px;margin:0 auto;padding:64px 12px 16px}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:16px;align-items:start}
+@media(max-width:900px){.layout{grid-template-columns:1fr;gap:12px}}
+.layout-main{min-width:0}
+.layout-side{min-width:0}
+/* Player: locked 16:9 — video cannot stretch page (was causing big middle gap) */
+.player-wrapper{position:relative;width:100%;background:#000;border-radius:var(--radius);overflow:hidden;aspect-ratio:16/9}
+#playerBox{position:absolute;inset:0;width:100%;height:100%;background:#000}
+#playerBox video{width:100%;height:100%;display:block;background:#000;object-fit:contain}
+#playerPoster{width:100%;height:100%;position:relative;cursor:pointer}
+#playerPoster img{width:100%;height:100%;object-fit:cover;display:block}
+.main-play-wrap{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.28)}
+.main-play-btn{width:84px;height:84px;border-radius:50%;background:rgba(255,255,255,.95);display:flex;align-items:center;justify-content:center}
+.main-play-btn .tri{width:0;height:0;border-style:solid;border-width:12px 0 12px 20px;border-color:transparent transparent transparent var(--red);margin-left:6px}
+.main-play-badge{position:absolute;bottom:14px;left:50%;transform:translateX(-50%);background:rgba(0,0,0,.75);color:#fff;font-size:.78rem;font-weight:600;padding:6px 16px;border-radius:30px}
+.gate-overlay{position:absolute;inset:0;background:rgba(0,0,0,.8);display:none;flex-direction:column;align-items:center;justify-content:center;z-index:10;text-align:center;padding:20px;color:#fff}
+.gate-overlay.show{display:flex}
+.gate-pay-btn{background:linear-gradient(135deg,#27aa4c,#20c691);color:#fff;border:none;padding:13px 32px;border-radius:40px;font-weight:700;cursor:pointer}
+.vid-info{padding:10px 0 4px}.vid-main-title{font-size:1.1rem;font-weight:600;margin-bottom:6px;line-height:1.3}
+.vid-meta-row{display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;padding-bottom:10px;border-bottom:1px solid #e5e5e5;margin-bottom:0}
+.vid-views{font-size:.85rem;color:var(--muted)}.action-btn{padding:8px 14px;border-radius:40px;background:#f0f0f0;border:none;font-weight:500;cursor:pointer}
+.sidebar-label{font-weight:700;margin-bottom:10px;font-size:.95rem}
+#relList{max-height:min(70vh,560px);overflow:auto}
+.rel-card{display:flex;gap:8px;cursor:pointer;margin-bottom:8px;padding:4px;border-radius:8px;border:2px solid transparent}
+.rel-card.active{border-color:var(--red);background:#fff5f5}.rel-card:hover{background:#f0f0f0}
+.rel-thumb-wrap{width:148px;height:84px;border-radius:6px;overflow:hidden;background:#111;flex-shrink:0;position:relative}
+.rel-thumb-wrap img{width:100%;height:100%;object-fit:cover}.rel-title{font-size:.83rem;font-weight:600}.rel-price{font-size:.78rem;font-weight:700;color:var(--red)}
+.more-section{max-width:1100px;margin:16px auto 24px;padding:0 12px}.vid-row-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px}
+.vid-card{cursor:pointer;border-radius:8px;overflow:hidden;background:#fff;border:2px solid transparent}.vid-card.active{border-color:var(--red)}
+.vid-card-thumb{aspect-ratio:16/9;background:#111;position:relative}.vid-card-thumb img{width:100%;height:100%;object-fit:cover}
+.vid-card-info{padding:10px}.vid-card-title{font-size:.85rem;font-weight:600}
+.sticky-social{position:fixed;left:0;right:0;bottom:0;z-index:900;display:flex;justify-content:center;padding:9px 12px;background:rgba(255,255,255,.97);border-top:1px solid #e5e5e5}
+.ss-pay{flex:1;max-width:240px;background:linear-gradient(135deg,#27aa4c,#20c691);color:#fff;border:none;border-radius:30px;padding:10px 14px;font-weight:700;cursor:pointer}
+/* Pay modal — stable, above player, no flicker */
+.pay-modal{position:fixed;inset:0;background:rgba(10,10,10,.8);display:none;align-items:center;justify-content:center;z-index:10050;padding:16px}
+.pay-modal.open{display:flex}
+.swal2-container{z-index:11000 !important}
+.pay-error-box{display:none;background:#fdecea;color:#b71c1c;border:1px solid #f5c2c7;border-radius:12px;padding:12px 14px;margin-bottom:12px;font-size:.9rem;font-weight:600;line-height:1.4}
+.pay-sheet{background:#fff;width:100%;max-width:420px;border-radius:24px;max-height:90vh;overflow:auto;position:relative;box-shadow:0 20px 60px rgba(0,0,0,.4)}
+.pay-close{position:absolute;top:12px;right:12px;width:36px;height:36px;border-radius:50%;border:none;background:rgba(0,0,0,.08);cursor:pointer;z-index:6}
+.pay-body-wrap{padding:1.75rem}
+.pay-title{font-size:1.35rem;font-weight:800;background:linear-gradient(135deg,#27aa4c,#20c691);-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+.pay-sub{color:#6c757d;font-size:.9rem;margin:6px 0 12px}.payment-methods{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.payment-methods span{font-size:.72rem;font-weight:700;padding:6px 10px;border-radius:8px;background:#f1f3f5}
+.price-display{display:flex;justify-content:space-between;align-items:center;border:2px solid #e2e8f0;border-radius:16px;padding:14px 18px;margin-bottom:1rem}
+.price-amount{font-weight:800;font-size:1.35rem;background:linear-gradient(135deg,#27aa4c,#20c691);-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+.form-label-p{display:block;font-size:.75rem;font-weight:700;text-transform:uppercase;margin-bottom:4px;color:#2d3748;text-align:left}
+.form-control-p{width:100%;border:2px solid #e2e8f0;border-radius:12px;padding:14px 16px;font-size:1.05rem;margin-bottom:12px}
+.form-control-p:focus{border-color:#27aa4c;outline:none}.form-control-p.is-valid{border-color:#28a745}.form-control-p.is-invalid{border-color:#dc3545}
+#payButton{width:100%;border:none;border-radius:14px;padding:14px;background:linear-gradient(135deg,#27aa4c,#20c691);color:#fff;font-weight:800;cursor:pointer;font-size:1rem}
+#payFormStep{display:block;text-align:center}
+#payWaitStep{display:none;text-align:center}
+body.pay-open{overflow:hidden}
+.instruction-item{display:flex;align-items:center;text-align:left;margin-bottom:10px;padding:12px;background:rgba(40,167,69,.06);border-radius:12px;border-left:4px solid #28a745}
+.step-num{width:28px;height:28px;border-radius:50%;background:linear-gradient(135deg,#27aa4c,#20c691);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;margin-right:12px;flex-shrink:0}
+.phone-display{display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:center;background:#f8f9fa;padding:12px 16px;border-radius:12px;border:2px solid #e9ecef;font-weight:700;margin-bottom:8px}
+.countdown-timer{display:inline-flex;gap:8px;align-items:center;background:#f0fff4;padding:10px 18px;border-radius:50px;margin:10px 0 14px;border:2px solid #27aa4c}
+.countdown-number{font-weight:800;color:#27aa4c;font-family:monospace;font-size:1.35rem}
+#payWaitHint{font-weight:700;font-size:.95rem;margin:10px 0;min-height:1.4em}
+#changePhoneBtn{display:inline-block;margin-top:4px;padding:8px 16px;border-radius:20px;border:2px solid #27aa4c;background:#fff;color:#27aa4c;font-weight:700;cursor:pointer;font-size:.9rem}
+.security-badge{text-align:center;color:#6c757d;font-size:.75rem;margin-top:12px}
+.hint{background:#fff3cd;border:1px solid #ffe69c;color:#664d03;padding:10px 14px;border-radius:10px;font-size:.85rem;margin-bottom:12px}
+.site-footer{text-align:center;padding:20px;color:#888;font-size:.82rem}
+/* Hide native video overflow UI where possible */
+video::-webkit-media-controls-fullscreen-button{display:none!important}
+video::-webkit-media-controls-download-button{display:none!important}
+video::-internal-media-controls-download-button{display:none!important}
+/* LOCK: hide ALL close / cancel / ghairi paths after preview or during push */
+.pay-modal.lock-pay .pay-close,
+.pay-modal.pay-busy .pay-close,
+body.pay-locked .pay-close,
+#payClose[hidden]{display:none!important;visibility:hidden!important;pointer-events:none!important}
+.pay-modal.lock-pay .pay-cancel,
+.pay-modal.pay-busy .pay-cancel,
+body.pay-locked .pay-cancel,
+#payCancelBtn{display:none!important}
+.pay-lock-note{font-size:.8rem;color:#b45309;background:#fff7ed;border:1px solid #fed7aa;border-radius:10px;padding:8px 10px;margin-bottom:10px}
+</style></head><body>
+<header class="yt-header"><a class="header-logo" href="https://videocode.store"><span class="yt-ico">▶</span><span>VideoCode Store</span></a>
+<span style="background:#f0f0f0;padding:6px 12px;border-radius:20px;font-size:.8rem;font-weight:600"><span id="catCount">22</span> videos</span></header>
+<div class="yt-wrap">
+<div class="hint">ℹ Preview bure <strong>sekunde 3</strong> → kisha lipia kufungua video kamili.</div>
+
+<div class="layout">
+  <div class="layout-main">
+    <div class="player-wrapper" id="playerWrapper">
+      <div id="playerBox">
+        <div id="playerPoster">
+          <div style="width:100%;height:100%;background:#111"></div>
+          <div class="main-play-wrap"><div class="main-play-btn"><span class="tri"></span></div></div>
+          <div class="main-play-badge" id="mainPlayBadge">Preview bure</div>
+        </div>
+      </div>
+      <div class="gate-overlay" id="gateOverlay">
+        <div style="font-size:2.5rem">🔒</div>
+        <div style="font-size:1.3rem;font-weight:700;margin:8px 0">Video imefungwa</div>
+        <div id="gateSub" style="opacity:.85;margin-bottom:16px">Lipia ili kutazama kamili</div>
+        <button type="button" class="gate-pay-btn" id="gatePayBtn">Lipia Sasa</button>
+      </div>
+    </div>
+    <div class="vid-info">
+      <h1 class="vid-main-title" id="mainTitle">—</h1>
+      <div class="vid-meta-row">
+        <div class="vid-views"><span id="viewCount">0</span> views · <strong id="priceLabel">—</strong></div>
+        <div><button type="button" class="action-btn" id="unlockBtn">🔓 Lipia</button></div>
+      </div>
+    </div>
+  </div>
+  <aside class="layout-side">
+    <div class="sidebar-label">Chagua video</div>
+    <div id="relList"></div>
+  </aside>
+</div>
+
+<div class="more-section">
+  <h3 style="margin-bottom:12px">Video zote</h3>
+  <div class="vid-row-grid" id="gridList"></div>
+</div>
+</div>
+
+<div class="sticky-social"><button type="button" class="ss-pay" id="stickyPay">Lipia <span id="stickyPrice"></span></button></div>
+
+<div class="pay-modal" id="payModal"><div class="pay-sheet">
+<button type="button" class="pay-close" id="payClose" aria-label="Funga">×</button>
+<div class="pay-body-wrap">
+<div id="payFormStep">
+<h3 class="pay-title" id="payTitle">—</h3>
+<p class="pay-sub">Lipia kufungua video kamili. Utapokea ombi kwenye simu.</p>
+<div class="pay-lock-note" id="payLockNote" style="display:none">🔒 Preview imeisha — lipia ili kuendelea. Huwezi kufunga dirisha hili.</div>
+<div class="payment-methods"><span>M-Pesa</span><span>Tigo Pesa</span><span>Airtel Money</span><span>HaloPesa</span></div>
+<div class="price-display"><span style="font-weight:600;color:#4a5568">Bei</span><span class="price-amount" id="payAmtLabel">TSh 0</span></div>
+<div class="pay-error-box" id="payErrorBox"></div>
+<label class="form-label-p">Namba ya simu</label>
+<input type="tel" class="form-control-p" id="phoneInput" placeholder="07XXXXXXXX" inputmode="numeric" autocomplete="tel" maxlength="13">
+<div id="phoneHint" style="font-size:.8rem;margin:-4px 0 12px;min-height:1.2em;color:#6c757d;text-align:left">Weka namba ya M-Pesa / Tigo / Airtel (07… au 06…)</div>
+<button type="button" id="payButton">📱 Lipia Sasa</button>
+<div class="security-badge">🛡 Malipo salama · KitongaPay</div>
+</div>
+<div id="payWaitStep">
+<div style="font-size:3rem;line-height:1">📱</div>
+<h4 style="margin:8px 0;background:linear-gradient(135deg,#27aa4c,#20c691);-webkit-background-clip:text;-webkit-text-fill-color:transparent;font-weight:800">Subiri malipo</h4>
+<p style="color:#6c757d;font-size:.9rem;margin-bottom:8px">Push inatumwa kwa namba:</p>
+<div class="phone-display" style="font-size:1.25rem">☎ <span id="waitPhone">—</span></div>
+<button type="button" id="changePhoneBtn">✏️ Badilisha namba</button>
+<p id="payWaitHint" style="color:#f0ad4e">Inatuma push kwenye simu…</p>
+<div class="countdown-timer">Inasubiri: <span class="countdown-number" id="payCountdown">90</span>s</div>
+<div class="instruction-item"><div class="step-num">1</div><div><strong>Angalia ujumbe / USSD</strong><br><small style="color:#6c757d">Kwenye simu yako</small></div></div>
+<div class="instruction-item"><div class="step-num">2</div><div><strong>Weka PIN</strong><br><small style="color:#6c757d">Thibitisha malipo</small></div></div>
+<div class="instruction-item"><div class="step-num">3</div><div><strong>Subiri</strong><br><small style="color:#6c757d">Video itafunguka otomatiki</small></div></div>
+<div id="payTimeoutBox" style="display:none;margin-top:12px;padding:12px;border-radius:12px;background:#fff7ed;border:1px solid #fed7aa">
+  <p style="font-size:.85rem;font-weight:700;color:#9a3412;margin-bottom:10px">Muda umeisha. <strong>Kama umelipa</strong>, bonyeza Refresh.</p>
+  <button type="button" id="payRefreshBtn" style="width:100%;border:none;border-radius:12px;padding:12px;font-weight:800;color:#fff;cursor:pointer;background:linear-gradient(135deg,#27aa4c,#20c691)">🔄 REFRESH — Angalia malipo</button>
+</div>
+</div></div></div></div>
+
+<footer class="site-footer">Powered by VideoCode Store</footer>
+<script>window.VC_FALLBACK="https://videocode.store/p/index.php?slug=1-11";</script>
+<script>
+var BASE="https:\/\/videocode.store", PREVIEW_DEFAULT=3, CATALOG=[{"id":5005,"slug":"sisita-akitombana-19","title":"sisita akitombana","subtitle":"","description":"","price":1000,"currency":"TZS","priceLabel":"TSh 1,000","views":13886,"duration":0,"videoUrl":"https:\/\/videocode.store\/stream.php?type=video&f=lib_6a5dc2409af93.mp4","thumbUrl":"https:\/\/buza.ca\/uploads\/thumbnails\/thumb_6a5dc2409f322.jpg","whatsapp":"","paid":false,"url":"https:\/\/videocode.store\/p\/index.php?slug=sisita-akitombana-19"},{"id":5004,"slug":"pisi-kali-inajua-kutombana-balaa-2","title":"pisi kali inajua kutombana balaa","subtitle":"","description":"","price":1000,"currency":"TZS","priceLabel":"TSh 1,000","views":83,"duration":0,"videoUrl":"https:\/\/videocode.store\/stream.php?type=video&f=lib_6a5dc2313515f.mp4","thumbUrl":"https:\/\/buza.ca\/uploads\/thumbnails\/thumb_6a5dc23140c75.jpg","whatsapp":"","paid":false,"url":"https:\/\/videocode.store\/p\/index.php?slug=pisi-kali-inajua-kutombana-balaa-2"},{"id":5003,"slug":"amaa-kala-mama-wakambo-14","title":"Jamaa kala mama wakambo","subtitle":"","description":"","price":1000,"currency":"TZS","priceLabel":"TSh 1,000","views":83,"duration":0,"videoUrl":"https:\/\/videocode.store\/stream.php?type=video&f=lib_6a594dc6eeb5e.mp4","thumbUrl":"https:\/\/buza.ca\/uploads\/thumbnails\/thumb_6a594dc7a630c.jpg","whatsapp":"","paid":false,"url":"https:\/\/videocode.store\/p\/index.php?slug=amaa-kala-mama-wakambo-14"},{"id":5002,"slug":"atoto-ka-elf2-kakiliwa-12","title":"Katoto ka elf2 kakiliwa","subtitle":"","description":"","price":1000,"currency":"TZS","priceLabel":"TSh 1,000","views":40,"duration":0,"videoUrl":"https:\/\/videocode.store\/stream.php?type=video&f=lib_6a59496d9b165.mp4","thumbUrl":"https:\/\/buza.ca\/uploads\/thumbnails\/thumb_6a59496d9cd0e.jpg","whatsapp":"","paid":false,"url":"https:\/\/videocode.store\/p\/index.php?slug=atoto-ka-elf2-kakiliwa-12"},{"id":5001,"slug":"joo-one-onnection-amaa-kitomba-hemeji-ke-13","title":"Njoo Uone Connection Jamaa Akitomba Shemeji Ake","subtitle":"","description":"","price":1000,"currency":"TZS","priceLabel":"TSh 1,000","views":80,"duration":0,"videoUrl":"https:\/\/videocode.store\/stream.php?type=video&f=lib_6a59486220c07.mp4","thumbUrl":"https:\/\/buza.ca\/uploads\/thumbnails\/thumb_6a594862323f9.jpg","whatsapp":"","paid":false,"url":"https:\/\/videocode.store\/p\/index.php?slug=joo-one-onnection-amaa-kitomba-hemeji-ke-13"},{"id":5000,"slug":"toto-na-iuno-nakatikia-boo-ubwa-ufirwa-tali-13","title":"Mtoto Ana Miuno Anakatikia Mboo Kubwa ,Kufirwa Atali","subtitle":"","description":"","price":1000,"currency":"TZS","priceLabel":"TSh 1,000","views":42,"duration":0,"videoUrl":"https:\/\/videocode.store\/stream.php?type=video&f=lib_6a5945a56f0f2.mp4","thumbUrl":"https:\/\/buza.ca\/uploads\/thumbnails\/thumb_6a5945a577c06.jpg","whatsapp":"","paid":false,"url":"https:\/\/videocode.store\/p\/index.php?slug=toto-na-iuno-nakatikia-boo-ubwa-ufirwa-tali-13"},{"id":4999,"slug":"amaa-na-boo-ubwa-amla-ama-wenye-yumba-12","title":"Jamaa Ana Mboo Kubwa Kamla Mama Mwenye Nyumba","subtitle":"","description":"","price":1000,"currency":"TZS","priceLabel":"TSh 1,000","views":15,"duration":0,"videoUrl":"https:\/\/videocode.store\/stream.php?type=video&f=lib_6a593dd665021.mp4","thumbUrl":"https:\/\/buza.ca\/uploads\/thumbnails\/thumb_6a593dd66b0e6.jpg","whatsapp":"","paid":false,"url":"https:\/\/videocode.store\/p\/index.php?slug=amaa-na-boo-ubwa-amla-ama-wenye-yumba-12"},{"id":4998,"slug":"katoto-kanakojoa-atali-20","title":"katoto kanakojoa atali","subtitle":"","description":"","price":1000,"currency":"TZS","priceLabel":"TSh 1,000","views":80,"duration":0,"videoUrl":"https:\/\/videocode.store\/stream.php?type=video&f=lib_6a5936f0a30f8.mp4","thumbUrl":"https:\/\/buza.ca\/uploads\/thumbnails\/thumb_6a5936f0a83dd.jpg","whatsapp":"","paid":false,"url":"https:\/\/videocode.store\/p\/index.php?slug=katoto-kanakojoa-atali-20"},{"id":4997,"slug":"2000-17","title":"KITOTO CHA 2000 KIKIFIRWA","subtitle":"","description":"","price":1000,"currency":"TZS","priceLabel":"TSh 1,000","views":32,"duration":0,"videoUrl":"https:\/\/videocode.store\/stream.php?type=video&f=lib_6a5933a6595d1.mp4","thumbUrl":"https:\/\/buza.ca\/uploads\/thumbnails\/thumb_6a5933a65b3d8.jpg","whatsapp":"","paid":false,"url":"https:\/\/videocode.store\/p\/index.php?slug=2000-17"},{"id":4996,"slug":"page-89548f","title":"CONNECTION MPYA YA WANACHUO UHASIBU","subtitle":"","description":"","price":1000,"currency":"TZS","priceLabel":"TSh 1,000","views":26,"duration":0,"videoUrl":"https:\/\/videocode.store\/stream.php?type=video&f=lib_6a59339f868aa.mp4","thumbUrl":"https:\/\/buza.ca\/uploads\/thumbnails\/thumb_6a59339f8f16e.jpg","whatsapp":"","paid":false,"url":"https:\/\/videocode.store\/p\/index.php?slug=page-89548f"},{"id":4995,"slug":"page-2cb215","title":"COONECTION IFM AKIFIRWA","subtitle":"","description":"","price":1000,"currency":"TZS","priceLabel":"TSh 1,000","views":46,"duration":0,"videoUrl":"https:\/\/videocode.store\/stream.php?type=video&f=lib_6a59337ef08ba.mp4","thumbUrl":"https:\/\/buza.ca\/uploads\/thumbnails\/thumb_6a59337f005c1.jpg","whatsapp":"","paid":false,"url":"https:\/\/videocode.store\/p\/index.php?slug=page-2cb215"},{"id":4994,"slug":"oda-art2-toto-paka-naomba-aji-14","title":"Boda Part2 Mtoto Mpaka Anaomba Maji","subtitle":"","description":"","price":1000,"currency":"TZS","priceLabel":"TSh 1,000","views":24,"duration":0,"videoUrl":"https:\/\/videocode.store\/stream.php?type=video&f=lib_6a5932dc1da8a.mp4","thumbUrl":"https:\/\/buza.ca\/uploads\/thumbnails\/thumb_6a5932dc1fbd4.jpg","whatsapp":"","paid":false,"url":"https:\/\/videocode.store\/p\/index.php?slug=oda-art2-toto-paka-naomba-aji-14"},{"id":4993,"slug":"2-63","title":"MTOTO WAKISHUA AKILIWA PART2","subtitle":"","description":"","price":1000,"currency":"TZS","priceLabel":"TSh 1,000","views":24,"duration":0,"videoUrl":"https:\/\/videocode.store\/stream.php?type=video&f=lib_6a59328661d62.mp4","thumbUrl":"https:\/\/buza.ca\/uploads\/thumbnails\/thumb_6a593286663f0.jpg","whatsapp":"","paid":false,"url":"https:\/\/videocode.store\/p\/index.php?slug=2-63"},{"id":4992,"slug":"page-9c927d","title":"MPYA MUHAYA AKIKOJOZWA","subtitle":"","description":"","price":1000,"currency":"TZS","priceLabel":"TSh 1,000","views":75,"duration":0,"videoUrl":"https:\/\/videocode.store\/stream.php?type=video&f=lib_6a5931af59595.mp4","thumbUrl":"https:\/\/buza.ca\/uploads\/thumbnails\/thumb_6a5931af5ae96.jpg","whatsapp":"","paid":false,"url":"https:\/\/videocode.store\/p\/index.php?slug=page-9c927d"},{"id":4991,"slug":"mwanafunzi-akifilwa-na-muuza-chipsi-18","title":"mwanafunzi akifilwa na muuza chipsi","subtitle":"","description":"","price":1000,"currency":"TZS","priceLabel":"TSh 1,000","views":29,"duration":0,"videoUrl":"https:\/\/videocode.store\/stream.php?type=video&f=lib_6a592f0454f6c.mp4","thumbUrl":"https:\/\/buza.ca\/uploads\/thumbnails\/thumb_6a592f045622c.jpg","whatsapp":"","paid":false,"url":"https:\/\/videocode.store\/p\/index.php?slug=mwanafunzi-akifilwa-na-muuza-chipsi-18"},{"id":4990,"slug":"jama-anabonge-la-mboo-28","title":"jama anabonge la mboo","subtitle":"","description":"","price":1000,"currency":"TZS","priceLabel":"TSh 1,000","views":54,"duration":0,"videoUrl":"https:\/\/videocode.store\/stream.php?type=video&f=lib_6a592ee8eade2.mp4","thumbUrl":"https:\/\/buza.ca\/uploads\/thumbnails\/thumb_6a592ee8f409b.jpg","whatsapp":"","paid":false,"url":"https:\/\/videocode.store\/p\/index.php?slug=jama-anabonge-la-mboo-28"},{"id":4989,"slug":"udsm-mwanachuo-akitombwa-20","title":"udsm mwanachuo akitombwa","subtitle":"","description":"","price":1000,"currency":"TZS","priceLabel":"TSh 1,000","views":32,"duration":0,"videoUrl":"https:\/\/videocode.store\/stream.php?type=video&f=lib_6a592e36edd79.mp4","thumbUrl":"https:\/\/buza.ca\/uploads\/thumbnails\/thumb_6a592e36f27aa.jpg","whatsapp":"","paid":false,"url":"https:\/\/videocode.store\/p\/index.php?slug=udsm-mwanachuo-akitombwa-20"},{"id":4988,"slug":"atoto-ka2000-kakiliwa-mkundu-29","title":"Katoto ka2000 kakiliwa mkundu","subtitle":"","description":"","price":1000,"currency":"TZS","priceLabel":"TSh 1,000","views":26,"duration":0,"videoUrl":"https:\/\/videocode.store\/stream.php?type=video&f=lib_6a592de977d55.mp4","thumbUrl":"https:\/\/buza.ca\/uploads\/thumbnails\/thumb_6a592de97a83c.jpg","whatsapp":"","paid":false,"url":"https:\/\/videocode.store\/p\/index.php?slug=atoto-ka2000-kakiliwa-mkundu-29"},{"id":4987,"slug":"umu-ni-kutombana-tu-17","title":"umu ni kutombana tu","subtitle":"","description":"","price":1000,"currency":"TZS","priceLabel":"TSh 1,000","views":26,"duration":0,"videoUrl":"https:\/\/videocode.store\/stream.php?type=video&f=lib_6a5dc52d8be90.mp4","thumbUrl":"https:\/\/buza.ca\/uploads\/thumbnails\/thumb_6a5dc52d9318a.jpg","whatsapp":"","paid":false,"url":"https:\/\/videocode.store\/p\/index.php?slug=umu-ni-kutombana-tu-17"},{"id":4986,"slug":"jama-katomba-mshangaz-sio-powa-24","title":"jama katomba mshangaz sio powa","subtitle":"","description":"","price":1000,"currency":"TZS","priceLabel":"TSh 1,000","views":28,"duration":0,"videoUrl":"https:\/\/videocode.store\/stream.php?type=video&f=lib_6a5dc2d12d42d.mp4","thumbUrl":"https:\/\/buza.ca\/uploads\/thumbnails\/thumb_6a5dc2d131385.jpg","whatsapp":"","paid":false,"url":"https:\/\/videocode.store\/p\/index.php?slug=jama-katomba-mshangaz-sio-powa-24"},{"id":4985,"slug":"jamaa-anapeleka-moto-balaa-30","title":"jamaa anapeleka moto balaa","subtitle":"","description":"","price":1000,"currency":"TZS","priceLabel":"TSh 1,000","views":22,"duration":0,"videoUrl":"https:\/\/videocode.store\/stream.php?type=video&f=lib_6a5dc26f5188e.mp4","thumbUrl":"https:\/\/buza.ca\/uploads\/thumbnails\/thumb_6a5dc26f570e9.jpg","whatsapp":"","paid":false,"url":"https:\/\/videocode.store\/p\/index.php?slug=jamaa-anapeleka-moto-balaa-30"},{"id":4984,"slug":"mtoto-ananyonya-mboo-alafu-anatombana-balaa-41","title":"mtoto ananyonya mboo alafu anatombana balaa","subtitle":"","description":"","price":1000,"currency":"TZS","priceLabel":"TSh 1,000","views":39,"duration":0,"videoUrl":"https:\/\/videocode.store\/stream.php?type=video&f=lib_6a5dc2ab8d085.mp4","thumbUrl":"https:\/\/buza.ca\/uploads\/thumbnails\/thumb_6a5dc2ab94297.jpg","whatsapp":"","paid":false,"url":"https:\/\/videocode.store\/p\/index.php?slug=mtoto-ananyonya-mboo-alafu-anatombana-balaa-41"}];
+var currentIndex=0, videoEl=null, filtered=CATALOG.slice(), activePreviewSec=PREVIEW_DEFAULT;
+/** Free preview always 3 seconds, then paywall (locked). */
+function calcPreviewSec(duration){
+  var d=Number(duration)||0;
+  if(d>0) return Math.min(3, Math.max(1, Math.floor(d-0.3)));
+  return 3;
+}
+function current(){return CATALOG[currentIndex];}
+function esc(s){return String(s||'').replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');}
+function parsePhone(raw){
+  var d=(raw||'').replace(/\D+/g,'');
+  if(d.indexOf('255')===0&&d.length===12&&/255[67]\d{8}/.test(d)) return d;
+  if(d.indexOf('0')===0&&d.length===10&&/^0[67]\d{8}$/.test(d)) return '255'+d.slice(1);
+  if(/^[67]\d{8}$/.test(d)) return '255'+d;
+  return null;
+}
+function displayPhone(p){
+  var d=String(p||'').replace(/\D+/g,'');
+  if(d.indexOf('255')===0&&d.length===12) return '0'+d.slice(3);
+  return p||'—';
+}
+function updatePhoneHint(){
+  var el=document.getElementById('phoneInput');
+  var hint=document.getElementById('phoneHint');
+  if(!el||!hint) return null;
+  var raw=el.value.trim();
+  if(!raw){
+    el.classList.remove('is-valid','is-invalid');
+    hint.style.color='#6c757d';
+    hint.textContent='Weka namba ya M-Pesa / Tigo / Airtel (07… au 06…)';
+    return null;
+  }
+  var p=parsePhone(raw);
+  if(p){
+    el.classList.add('is-valid'); el.classList.remove('is-invalid');
+    hint.style.color='#198754';
+    hint.innerHTML='✅ Namba sahihi: <strong>'+displayPhone(p)+'</strong>';
+    return p;
+  }
+  el.classList.add('is-invalid'); el.classList.remove('is-valid');
+  hint.style.color='#dc3545';
+  hint.textContent='❌ Namba si sahihi. Mfano: 0712345678 au 0612345678';
+  return null;
+}
+window._paying=false;
+window._payAbort=null;
+window._pollStop=false;
+window._previewEnded=false;
+window._cdLeft=90;
+window._mustPay=false; // after free preview: cannot leave until paid
+window._userAbort=false; // true only when user taps Badilisha namba
+
+/** Locked = preview imeisha OR push inaenda OR mustPay — NO close/Ghairi/cancel */
+function isPayLocked(){
+  if(window._mustPay || window._previewEnded || window._paying) return true;
+  var wait=document.getElementById('payWaitStep');
+  if(wait && wait.style.display==='block') return true;
+  return false;
+}
+function syncPayLockUI(){
+  var locked=isPayLocked();
+  var modal=document.getElementById('payModal');
+  var closeBtn=document.getElementById('payClose');
+  var note=document.getElementById('payLockNote');
+  if(modal){
+    modal.classList.toggle('lock-pay', locked);
+    modal.classList.toggle('pay-busy', !!window._paying);
+  }
+  document.body.classList.toggle('pay-locked', locked);
+  if(closeBtn){
+    // Never show × / Funga / Ghairi while locked or pushing
+    if(locked){
+      closeBtn.style.display='none';
+      closeBtn.setAttribute('hidden','hidden');
+      closeBtn.setAttribute('aria-hidden','true');
+    } else {
+      closeBtn.style.display='block';
+      closeBtn.removeAttribute('hidden');
+      closeBtn.removeAttribute('aria-hidden');
+    }
+  }
+  if(note) note.style.display=(window._mustPay||window._previewEnded)?'block':'none';
+  // Kill any stray cancel buttons some browsers/extensions inject
+  ['payCancelBtn','cancelPay','btnCancel','ghairiBtn'].forEach(function(id){
+    var el=document.getElementById(id);
+    if(el) el.style.display='none';
+  });
+}
+function showPayError(msg){
+  // Network / API fail must NOT unlock — customer stays on pay form to retry
+  if(window._previewEnded) window._mustPay=true;
+  window._paying=false;
+  showPayFormStep();
+  syncPayLockUI();
+  var box=document.getElementById('payErrorBox');
+  if(box){ box.style.display='block'; box.textContent=msg||'Imeshindwa. Jaribu tena.'; }
+}
+function hidePayError(){ var box=document.getElementById('payErrorBox'); if(box){ box.style.display='none'; box.textContent=''; } }
+
+function isPayOpen(){
+  var m=document.getElementById('payModal');
+  return !!(m && m.classList.contains('open'));
+}
+function setMustPay(on){
+  window._mustPay=!!on;
+  syncPayLockUI();
+}
+function exitAnyFullscreen(){
+  try{
+    if(document.fullscreenElement) document.exitFullscreen();
+    else if(document.webkitFullscreenElement) document.webkitExitFullscreen();
+    if(videoEl && videoEl.webkitDisplayingFullscreen) videoEl.webkitExitFullscreen();
+  }catch(e){}
+}
+/** Lock unpaid preview: no download, no fullscreen, no overflow menu controls */
+function hardenPreviewVideo(el, paid){
+  if(!el) return;
+  el.setAttribute('playsinline','');
+  el.setAttribute('webkit-playsinline','');
+  el.setAttribute('controlslist','nodownload nofullscreen noremoteplayback');
+  el.setAttribute('disablePictureInPicture','');
+  el.disablePictureInPicture=true;
+  el.disableRemotePlayback=true;
+  el.addEventListener('contextmenu', function(e){ e.preventDefault(); return false; });
+  el.addEventListener('dragstart', function(e){ e.preventDefault(); });
+  if(!paid){
+    el.controls=false; // no ⛶ / ⋮ / download on free preview
+    el.removeAttribute('controls');
+    el.addEventListener('dblclick', function(e){ e.preventDefault(); exitAnyFullscreen(); });
+    // Block seek past free preview
+    el.addEventListener('seeking', function(){
+      if(window._mustPay || !paid){
+        if(el.currentTime > 3.05){ try{ el.currentTime=3; }catch(e){} }
+      }
+    });
+    el.addEventListener('ratechange', function(){ if(el.playbackRate!==1) el.playbackRate=1; });
+  } else {
+    el.controls=true;
+    el.setAttribute('controlslist','nodownload noremoteplayback');
+  }
+}
+function openPay(forceLock){
+  // After preview OR already locked → always force lock (no close/Ghairi)
+  if(forceLock || window._previewEnded || window._mustPay) setMustPay(true);
+  if(isPayOpen()){
+    if(isPayLocked()) syncPayLockUI();
+    return;
+  }
+  var v=current();
+  document.getElementById('payTitle').textContent=v.title;
+  document.getElementById('payAmtLabel').textContent=v.priceLabel;
+  hidePayError();
+  // Do NOT clear mustPay here — only clear paying for a fresh form
+  if(!isPayLocked()) window._paying=false;
+  window._pollStop=true;
+  if(window._payCdTimer){ clearInterval(window._payCdTimer); window._payCdTimer=null; }
+  showPayFormStep();
+  if(videoEl){ try{ videoEl.pause(); }catch(e){} }
+  exitAnyFullscreen();
+  document.getElementById('payModal').classList.add('open');
+  document.body.classList.add('pay-open');
+  syncPayLockUI();
+  setTimeout(function(){
+    var i=document.getElementById('phoneInput');
+    if(i) i.focus();
+  },100);
+}
+function closePay(force){
+  // HARD LOCK: after preview / during push — cannot close (no Ghairi, no ×, no overlay)
+  if(!force && isPayLocked()){
+    showPayFormStep();
+    syncPayLockUI();
+    var box=document.getElementById('payErrorBox');
+    if(box){
+      box.style.display='block';
+      box.textContent='Lipia kwanza ili kufungua video. Huwezi kufunga dirisha hili.';
+    }
+    return;
+  }
+  setMustPay(false);
+  window._paying=false;
+  document.getElementById('payModal').classList.remove('open');
+  document.getElementById('payModal').classList.remove('lock-pay','pay-busy');
+  document.body.classList.remove('pay-open','pay-locked');
+  if(window._payCdTimer){ clearInterval(window._payCdTimer); window._payCdTimer=null; }
+  if(window._payAbort){ try{ window._payAbort.abort(); }catch(e){} window._payAbort=null; }
+  window._pollStop=true;
+  hidePayError();
+  showPayFormStep();
+  syncPayLockUI();
+}
+function showPayFormStep(){
+  var form=document.getElementById('payFormStep');
+  var wait=document.getElementById('payWaitStep');
+  if(form) form.style.display='block';
+  if(wait) wait.style.display='none';
+  var btn=document.getElementById('payButton');
+  if(btn){ btn.disabled=false; btn.textContent='📱 Lipia Sasa'; }
+  var tb=document.getElementById('payTimeoutBox');
+  if(tb) tb.style.display='none';
+  syncPayLockUI();
+}
+function showPayWaitStep(phone, resetTimer){
+  var form=document.getElementById('payFormStep');
+  var wait=document.getElementById('payWaitStep');
+  if(form) form.style.display='none';
+  if(wait) wait.style.display='block';
+  // During push wait: always locked — hide close
+  if(window._previewEnded) window._mustPay=true;
+  syncPayLockUI();
+  var tb=document.getElementById('payTimeoutBox');
+  if(tb && resetTimer!==false) tb.style.display='none';
+  var wp=document.getElementById('waitPhone');
+  if(wp) wp.textContent=displayPhone(phone);
+  var hint=document.getElementById('payWaitHint');
+  if(hint && resetTimer!==false){
+    hint.style.color='#f0ad4e';
+    hint.textContent='Inatuma push kwenye simu yako…';
+  }
+  // Only start countdown once — never restart (stops flicker)
+  if(resetTimer!==false){
+    window._cdLeft=90;
+    var el=document.getElementById('payCountdown');
+    if(el) el.textContent=String(window._cdLeft);
+    if(window._payCdTimer) clearInterval(window._payCdTimer);
+    window._payCdTimer=setInterval(function(){
+      window._cdLeft--;
+      if(el) el.textContent=String(Math.max(0,window._cdLeft));
+      if(window._cdLeft<=0){
+        clearInterval(window._payCdTimer); window._payCdTimer=null;
+        showPayTimeoutUI();
+      }
+    },1000);
+  }
+}
+function showGate(){document.getElementById('gateOverlay').classList.add('show'); if(videoEl)try{videoEl.pause();}catch(e){}}
+function hideGate(){document.getElementById('gateOverlay').classList.remove('show');}
+document.getElementById('payClose').onclick=function(e){
+  if(e){ e.preventDefault(); e.stopPropagation(); }
+  // Locked? ignore completely (no Ghairi path)
+  if(isPayLocked()){ syncPayLockUI(); return false; }
+  closePay(false);
+};
+document.getElementById('gatePayBtn').onclick=function(){ openPay(true); };
+document.getElementById('unlockBtn').onclick=function(){ openPay(!!(window._mustPay||window._previewEnded)); };
+document.getElementById('stickyPay').onclick=function(){ openPay(!!(window._mustPay||window._previewEnded)); };
+document.getElementById('payModal').addEventListener('click',function(e){
+  if(e.target===this){
+    if(isPayLocked()){ syncPayLockUI(); return; }
+    closePay(false);
+  }
+});
+// Block ESC always when locked / push busy
+document.addEventListener('keydown',function(e){
+  if(e.key==='Escape' && isPayLocked()){ e.preventDefault(); e.stopPropagation(); }
+});
+// Kill fullscreen if unpaid
+document.addEventListener('fullscreenchange',function(){
+  var v=current();
+  if(v && !v.paid && document.fullscreenElement) exitAnyFullscreen();
+});
+document.addEventListener('webkitfullscreenchange',function(){
+  var v=current();
+  if(v && !v.paid) exitAnyFullscreen();
+});
+document.getElementById('changePhoneBtn').onclick=function(){
+  // Badilisha namba ONLY — stays in modal, keeps lock. NOT cancel/Ghairi.
+  window._userAbort=true;
+  window._pollStop=true;
+  window._paying=false;
+  if(window._payCdTimer){ clearInterval(window._payCdTimer); window._payCdTimer=null; }
+  if(window._payAbort){ try{ window._payAbort.abort(); }catch(e){} window._payAbort=null; }
+  if(window._previewEnded) window._mustPay=true;
+  showPayFormStep();
+  hidePayError();
+  syncPayLockUI();
+  setTimeout(function(){
+    var i=document.getElementById('phoneInput');
+    if(i){ i.focus(); }
+    window._userAbort=false;
+  },80);
+};
+
+function previewLabelFor(v){
+  if(v.paid) return 'Unlocked';
+  return 'Preview bure 3s';
+}
+function resetPlayerPoster(){var v=current(), box=document.getElementById('playerBox'); videoEl=null;
+  var oldB=document.getElementById('livePreviewBadge'); if(oldB)oldB.remove();
+  var thumb=v.thumbUrl?'<img src="'+esc(v.thumbUrl)+'" alt="" loading="lazy" decoding="async">':'<div style="width:100%;height:100%;background:#222"></div>';
+  box.innerHTML='<div id="playerPoster">'+thumb+'<div class="main-play-wrap"><div class="main-play-btn"><span class="tri"></span></div></div><div class="main-play-badge">'+esc(previewLabelFor(v))+'</div></div>';
+  document.getElementById('playerPoster').onclick=startMainVideo; hideGate();
+}
+function videoSrc(v, forPreview){
+  var u=v.videoUrl||'';
+  if(forPreview && !v.paid){
+    /* pv=1 disabled — light preview is JS time-limit only */
+  }
+  return u;
+}
+function startMainVideo(){var v=current(), box=document.getElementById('playerBox');
+  if(window._mustPay && !v.paid){ openPay(true); return; }
+  var oldB=document.getElementById('livePreviewBadge'); if(oldB)oldB.remove();
+  var loadEl=document.getElementById('vcLoadHint'); if(loadEl) loadEl.remove();
+  box.innerHTML='';
+  var loading=document.createElement('div');
+  loading.id='vcLoadHint';
+  loading.style.cssText='position:absolute;inset:0;z-index:6;display:flex;align-items:center;justify-content:center;background:#111;color:#fff;font-weight:700;font-size:.95rem';
+  loading.innerHTML='<div style="text-align:center"><div style="margin:0 auto 10px;border:3px solid rgba(255,255,255,.25);border-top-color:#fff;width:28px;height:28px;border-radius:50%;animation:sp .7s linear infinite"></div>Inapakia preview…</div>';
+  if(!document.getElementById('vcSpinCss')){ var st=document.createElement('style'); st.id='vcSpinCss'; st.textContent='@keyframes sp{to{transform:rotate(360deg)}}'; document.head.appendChild(st); }
+  document.getElementById('playerWrapper').appendChild(loading);
+
+  videoEl=document.createElement('video');
+  videoEl.playsInline=true;
+  videoEl.setAttribute('playsinline','');
+  videoEl.setAttribute('webkit-playsinline','');
+  videoEl.preload='metadata'; // light — not full file
+  if(v.thumbUrl) videoEl.poster=v.thumbUrl;
+  videoEl.src=videoSrc(v, !v.paid);
+  hardenPreviewVideo(videoEl, !!v.paid);
+  if(!v.paid){
+    videoEl.muted=true;
+    videoEl.defaultMuted=true;
+    videoEl.setAttribute('muted','');
+    videoEl.autoplay=true;
+  }
+  box.appendChild(videoEl);
+  activePreviewSec = 3;
+  var badge=document.createElement('div'); badge.id='livePreviewBadge';
+  badge.style.cssText='position:absolute;left:50%;bottom:12px;transform:translateX(-50%);z-index:7;background:rgba(0,0,0,.82);color:#fff;padding:8px 16px;border-radius:24px;font-size:.85rem;font-weight:700;white-space:nowrap';
+  if(!v.paid){badge.innerHTML='Preview bure: <span id="cdNum">3</span>s'; document.getElementById('playerWrapper').appendChild(badge);}
+
+  function hideLoad(){ var h=document.getElementById('vcLoadHint'); if(h) h.remove(); }
+  function tryPlay(){
+    hideLoad();
+    var p=videoEl.play();
+    if(p&&p.catch) p.catch(function(){ hideLoad(); });
+  }
+  videoEl.addEventListener('loadeddata', tryPlay, {once:true});
+  videoEl.addEventListener('canplay', tryPlay, {once:true});
+  videoEl.addEventListener('playing', hideLoad, {once:true});
+  setTimeout(hideLoad, 6000);
+
+  videoEl.addEventListener('loadedmetadata',function(){
+    var d=videoEl.duration||0;
+    if(d>0 && isFinite(d)){ v.duration=d; CATALOG[currentIndex].duration=d; }
+    activePreviewSec=3;
+    var cd=document.getElementById('cdNum'); if(cd) cd.textContent='3';
+  });
+  videoEl.addEventListener('error',function(){
+    hideLoad();
+    // Do NOT fall back to full unpaid file (keeps page light)
+    if(window.VC_FALLBACK){ if(videoEl.getAttribute('data-fb')==='1'){ location.href=window.VC_FALLBACK; return; } videoEl.setAttribute('data-fb','1'); setTimeout(function(){ try{ videoEl.load(); var p=videoEl.play(); if(p&&p.catch)p.catch(function(){}); }catch(e){ location.href=window.VC_FALLBACK; } }, 400); return; }
+    box.innerHTML='<div style="color:#fff;padding:2rem;text-align:center;display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;background:#111"><strong>Preview haipatikani</strong><p style="opacity:.8;margin:8px 0">Jaribu tena au re-upload MP4 (H.264)</p><button class="gate-pay-btn" id="errPay">Lipia</button></div>';
+    document.getElementById('errPay').onclick=function(){ openPay(true); };
+  });
+  // Tap: unmute only — never enable full controls on free preview
+  videoEl.addEventListener('click',function(){ if(!v.paid) videoEl.muted=false; });
+  window._previewEnded=false;
+  videoEl.addEventListener('timeupdate',function(){
+    if(v.paid) return;
+    if(window._previewEnded) return;
+    if(videoEl.readyState < 2) return;
+    var lim=3;
+    if(videoEl.currentTime > lim + 0.15){ try{ videoEl.currentTime=lim; }catch(e){} }
+    var left=Math.max(0,Math.ceil(lim-videoEl.currentTime));
+    var cd=document.getElementById('cdNum'); if(cd) cd.textContent=left;
+    if(videoEl.currentTime>=lim){
+      window._previewEnded=true;
+      try{ videoEl.pause(); videoEl.currentTime=lim; }catch(e){}
+      if(badge.parentNode) badge.remove();
+      showGate();
+      openPay(true); // lock modal until paid
+    }
+  });
+}
+function selectVideo(index){
+  if(index<0||index>=CATALOG.length)return;
+  // Cannot switch videos until paid after free preview
+  if(isPayLocked() && !current().paid){ openPay(true); return; }
+  // Only auto-close pay modal if NOT locked (never while push/preview-ended)
+  if(isPayOpen() && !isPayLocked()) closePay(true);
+  // Do not reset previewEnded while unpaid lock is active
+  if(!(isPayLocked() && !current().paid)) window._previewEnded=false;
+  currentIndex=index; var v=current();
+  document.getElementById('mainTitle').textContent=v.title; document.getElementById('viewCount').textContent=(v.views||0).toLocaleString();
+  document.getElementById('priceLabel').textContent=v.priceLabel; document.getElementById('stickyPrice').textContent=v.priceLabel;
+  document.getElementById('gateSub').innerHTML='Lipia <strong>'+esc(v.priceLabel)+'</strong> ili kutazama kamili';
+  try{var u=new URL(location.href); u.searchParams.set('slug',v.slug); history.replaceState({},'',u);}catch(e){}
+  resetPlayerPoster(); renderLists();
+}
+function thumbHtml(t){return t?'<img src="'+esc(t)+'" alt="" loading="lazy" decoding="async">':'<div style="width:100%;height:100%;background:linear-gradient(135deg,#333,#111)"></div>';}
+function renderLists(){var rel=document.getElementById('relList'), grid=document.getElementById('gridList'); rel.innerHTML=''; grid.innerHTML='';
+  filtered.forEach(function(v){var realIndex=CATALOG.indexOf(v), active=realIndex===currentIndex;
+    var c=document.createElement('div'); c.className='rel-card'+(active?' active':'');
+    c.innerHTML='<div class="rel-thumb-wrap">'+thumbHtml(v.thumbUrl)+'</div><div><div class="rel-title"></div><div class="rel-price"></div></div>';
+    c.querySelector('.rel-title').textContent=v.title; c.querySelector('.rel-price').textContent=v.priceLabel+(v.paid?' · Unlocked':'');
+    c.onclick=function(){selectVideo(realIndex);}; rel.appendChild(c);
+    var g=document.createElement('div'); g.className='vid-card'+(active?' active':'');
+    g.innerHTML='<div class="vid-card-thumb">'+thumbHtml(v.thumbUrl)+'</div><div class="vid-card-info"><div class="vid-card-title"></div><div class="rel-price"></div></div>';
+    g.querySelector('.vid-card-title').textContent=v.title; g.querySelector('.rel-price').textContent=v.priceLabel;
+    g.onclick=function(){selectVideo(realIndex); window.scrollTo({top:0,behavior:'smooth'});}; grid.appendChild(g);
+  });
+  document.getElementById('catCount').textContent=filtered.length;
+}
+function apiUrl(path){
+  if(path.charAt(0)==='/') return path;
+  return (BASE||'')+'/'+path.replace(/^\//,'');
+}
+
+window._lastOrderId=null;
+
+function showPayTimeoutUI(){
+  // Timeout ≠ cancel. Stay locked. Only Refresh (no Ghairi).
+  window._paying=false;
+  if(window._previewEnded) window._mustPay=true;
+  var box=document.getElementById('payTimeoutBox');
+  var hint=document.getElementById('payWaitHint');
+  if(hint){ hint.style.color='#c2410c'; hint.innerHTML='⏱ Muda umeisha. <strong>Kama umelipa</strong>, bonyeza Refresh.'; }
+  if(box) box.style.display='block';
+  var rb=document.getElementById('payRefreshBtn');
+  if(rb){ rb.disabled=false; rb.textContent='🔄 REFRESH — Angalia malipo'; }
+  syncPayLockUI();
+}
+
+function hidePayTimeoutUI(){
+  var box=document.getElementById('payTimeoutBox');
+  if(box) box.style.display='none';
+}
+
+/** Stable pay flow: form → wait (once) → poll. Lock stays on bad network. */
+function startPaymentFlow(phone){
+  if(window._paying) return;
+  if(!phone) phone=updatePhoneHint();
+  if(!phone){
+    showPayError('Weka namba sahihi: 07XXXXXXXX au 06XXXXXXXX');
+    return;
+  }
+  // Once they start pay after preview, stay locked forever until paid
+  if(window._previewEnded) window._mustPay=true;
+  window._paying=true;
+  window._pollStop=false;
+  window._userAbort=false;
+  hidePayError();
+  hidePayTimeoutUI();
+  showPayWaitStep(phone, true);
+  syncPayLockUI();
+
+  var v=current();
+  var ctrl=typeof AbortController!=='undefined'?new AbortController():null;
+  window._payAbort=ctrl;
+  // Longer timeout on bad network (was 35s — looked like "cancel")
+  var to=setTimeout(function(){ try{ if(ctrl) ctrl.abort(); }catch(e){} }, 60000);
+
+  (async function(){
+    try{
+      var fd=new FormData();
+      fd.append('page_id', v.id);
+      fd.append('slug', v.slug||'');
+      fd.append('phone', phone);
+      fd.append('buyer_name', 'Customer');
+      var res=await fetch(apiUrl('/api/create-payment.php'),{
+        method:'POST', body:fd, credentials:'same-origin', signal: ctrl?ctrl.signal:undefined
+      });
+      clearTimeout(to);
+      if(window._pollStop && window._userAbort){
+        // User only changed phone — stay on form, keep lock
+        window._paying=false;
+        syncPayLockUI();
+        return;
+      }
+      var text=await res.text(), data=null;
+      try{ data=JSON.parse(text); }catch(e){
+        var m=text.match(/\{[\s\S]*\}/);
+        if(m){ try{ data=JSON.parse(m[0]); }catch(e2){} }
+      }
+      if(!data||!data.ok){
+        // Stay locked — show form to retry (NO close button)
+        showPayError((data&&data.error)||('Imeshindwa: '+(text||'').slice(0,160))||'Imeshindwa kutuma malipo. Jaribu tena.');
+        return;
+      }
+      window._lastOrderId=data.order_id;
+      window._paying=true; // still waiting for PIN
+      var wp=document.getElementById('waitPhone');
+      if(wp) wp.textContent=displayPhone(data.phone_display||data.phone||phone);
+      var hint=document.getElementById('payWaitHint');
+      if(hint){ hint.style.color='#27aa4c'; hint.textContent='✅ Push imetumwa! Angalia simu → weka PIN'; }
+      var form=document.getElementById('payFormStep');
+      var wait=document.getElementById('payWaitStep');
+      if(form) form.style.display='none';
+      if(wait) wait.style.display='block';
+      syncPayLockUI();
+      pollPayment(data.order_id, 0);
+    }catch(e){
+      clearTimeout(to);
+      // User tapped Badilisha namba → silent stay on form, still locked
+      if(window._userAbort || (window._pollStop && window._userAbort)){
+        window._paying=false;
+        syncPayLockUI();
+        return;
+      }
+      // Bad network / timeout / abort: NEVER unlock, NEVER show cancel
+      // Show retry form with clear message (button = Lipia tena, not Ghairi)
+      showPayError('Mtandao mbaya / muda umeisha. Bonyeza «Lipia Sasa» tena — usifunge ukurasa.');
+    }
+  })();
+}
+
+document.getElementById('phoneInput').addEventListener('input', function(){ updatePhoneHint(); });
+document.getElementById('payButton').onclick=function(){
+  hidePayError();
+  startPaymentFlow(updatePhoneHint());
+};
+document.getElementById('payRefreshBtn').onclick=function(){
+  var oid=window._lastOrderId;
+  if(!oid){
+    // No order yet — back to form to resend push (still locked)
+    showPayError('Hakuna malipo ya kuangalia. Weka namba tena → Lipia Sasa.');
+    return;
+  }
+  var rb=document.getElementById('payRefreshBtn');
+  if(rb){ rb.disabled=true; rb.textContent='⏳ Inakagua…'; }
+  var hint=document.getElementById('payWaitHint');
+  if(hint){ hint.style.color='#d97706'; hint.textContent='Tunakagua kama umeshalipa…'; }
+  window._pollStop=false;
+  window._paying=true;
+  if(window._previewEnded) window._mustPay=true;
+  hidePayTimeoutUI();
+  syncPayLockUI();
+  pollPayment(oid, 0);
+};
+
+function onPaySuccess(){
+  if(window._payCdTimer){ clearInterval(window._payCdTimer); window._payCdTimer=null; }
+  window._paying=false;
+  window._previewEnded=false;
+  CATALOG[currentIndex].paid=true;
+  setMustPay(false);
+  hideGate();
+  closePay(true); // force unlock only after paid
+  hidePayTimeoutUI();
+  resetPlayerPoster(); renderLists(); startMainVideo();
+}
+
+function pollPayment(orderId, attempt){
+  if(window._pollStop && window._userAbort){ window._paying=false; syncPayLockUI(); return; }
+  if(window._pollStop && !window._userAbort){ /* keep waiting */ }
+  if(attempt>40 || (window._cdLeft!==undefined && window._cdLeft<=0 && attempt>2)){
+    if(window._payCdTimer){ clearInterval(window._payCdTimer); window._payCdTimer=null; }
+    showPayTimeoutUI();
+    return;
+  }
+  setTimeout(async function(){
+    if(window._pollStop && window._userAbort){ window._paying=false; syncPayLockUI(); return; }
+    try{
+      var r=await fetch(apiUrl('/api/check-payment.php')+'?order_id='+encodeURIComponent(orderId),{credentials:'same-origin'});
+      var d=await r.json(); var st=(d.status||'').toUpperCase();
+      if(st==='SUCCESS'||st==='PAID'||st==='COMPLETED'){
+        onPaySuccess(); return;
+      }
+      if(st==='FAILED'||st==='CANCELLED'){
+        // Provider failed — stay locked, allow retry (NOT browser cancel button)
+        if(window._payCdTimer){ clearInterval(window._payCdTimer); window._payCdTimer=null; }
+        showPayError('Malipo yameshindwa. Hakikisha una salio, kisha bonyeza Lipia Sasa tena.');
+        return;
+      }
+      pollPayment(orderId, attempt+1);
+    }catch(e){
+      // Network blip while polling — keep waiting, stay locked (no cancel UI)
+      pollPayment(orderId, attempt+1);
+    }
+  },4000);
+}
+// Poster only on load — user taps play (light: no auto full-video download)
+selectVideo(currentIndex);
+</script><script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"baeba60201ad40768d9d6025a527a11b","r":1,"spa":2}' crossorigin="anonymous"></script>
+</body></html>

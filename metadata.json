@@ -1,0 +1,6 @@
+{
+  "name": "JIPYA BONGO TRENDING",
+  "description": "Jukwaa la kisasa la video zinazotrend Bongo, burudani, muziki, na vichekesho kwa malipo rahisi ya simu kupitia SilaPay.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
