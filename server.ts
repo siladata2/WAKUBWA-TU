@@ -1261,10 +1261,15 @@ async function startServer() {
         : req.body?.purchase_type === 'all'
         ? 'all'
         : settings.unlockMode;
-    const amount =
+    const baseAmount =
       requestedType === 'all'
         ? Math.max(100, settings.allAccessPrice || 1000)
         : Math.max(100, Number(matchedVideo?.price || req.body?.amount || 1000));
+    // Fee margin (kama SilaFlix): tunaongeza tu kiasi HarakaPay anachotakiwa kukusanya;
+    // entitlement ya mtumiaji inabaki kwenye baseAmount.
+    const feeMarginPercent = Number(process.env.FEE_MARGIN_PERCENT || 6.4);
+    const amount = baseAmount;
+    const collectAmount = Math.round(baseAmount * (1 + feeMarginPercent / 100));
     const videoTitle =
       requestedType === 'all'
         ? 'Fungua Video Zote (WAKUBWA TU)'
@@ -1299,7 +1304,7 @@ async function startServer() {
           },
           body: JSON.stringify({
             phone,
-            amount,
+            amount: collectAmount,
             description: videoTitle,
             ...(webhookUrl ? { webhook_url: webhookUrl } : {}),
           }),
@@ -1318,13 +1323,14 @@ async function startServer() {
         }
 
         const orderId = String(hpData.order_id);
+        console.log('[WAKUBWA] HarakaPay collect:', JSON.stringify({ baseAmount, feeMarginPercent, collectAmount, orderId }));
         upsertOrder({
           orderId,
           pageId,
           slug,
           videoTitle,
           phone,
-          amount: Number(hpData.amount || amount),
+          amount: baseAmount, // entitlement inabaki base price
           status: 'pending',
           createdAt: Date.now(),
           sandbox: false,
